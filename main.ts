@@ -83,6 +83,17 @@ function readStoryboard(): Storyboard {
     if (typeof b.t0 !== "number" || typeof b.t1 !== "number" || b.t1 <= b.t0) {
       throw new Error("storyboard.json beats need t0 < t1 numbers");
     }
+    // Every field the renderer prints must be present: a beat without
+    // them would render "Entries in: undefined" or a blank countdown.
+    if (typeof b.countdown !== "string" || b.countdown.length === 0) {
+      throw new Error(`storyboard.json beat at ${b.t0}s needs a non-empty countdown string`);
+    }
+    if (typeof b.locked !== "boolean") {
+      throw new Error(`storyboard.json beat at ${b.t0}s needs a boolean locked`);
+    }
+    if (typeof b.entries_in !== "number" || b.entries_in < 0) {
+      throw new Error(`storyboard.json beat at ${b.t0}s needs a non-negative entries_in number`);
+    }
     if (b.t0 > cover) {
       throw new Error(`storyboard.json beats gap before ${b.t0}s`);
     }
@@ -154,7 +165,13 @@ const frameCount = Math.floor(storyboard.duration_s);
 for (let second = 0; second < frameCount; second += 1) {
   const svg = renderFrame(storyboard, second);
   const name = `frame-${String(second).padStart(2, "0")}.svg`;
-  writeFileSync(join(outFrames, name), svg, "utf8");
+  const path = join(outFrames, name);
+  writeFileSync(path, svg, "utf8");
+  // Read back every frame, the same way the POST.json copy is checked
+  // below: a partial write must fail the run, not ship a broken frame.
+  if (readFileSync(path, "utf8") !== svg) {
+    throw new Error(`frame ${name} written to ${outFrames} does not match the rendered SVG`);
+  }
   actions.push({ seq: ++seq, action: "write", detail: `frames/${name}` });
 }
 
